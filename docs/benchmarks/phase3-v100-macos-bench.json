@@ -1,0 +1,601 @@
+{
+  "firmware": "TDOF-DISP-1.0",
+  "confirmed": true,
+  "stride": 544,
+  "pillow": "13.0.0",
+  "libjpeg_turbo": "3.2.0",
+  "samples": [
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 47.4,
+      "jpeg_scanout_swaps": 100,
+      "average_payload_bytes": 240417,
+      "average_wire_payload_bytes": 240640,
+      "transaction_us": {
+        "p50": 20629.8,
+        "p95": 20802.8
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 30332178,
+        "vsyncs": 1989,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 581336.2,
+            "max_us": 6130.5,
+            "p50_us": 5808.7,
+            "p95_us": 5927.2
+          },
+          "prepare": {
+            "count": 100,
+            "total_us": 19231.5,
+            "max_us": 193.1,
+            "p50_us": 192.4,
+            "p95_us": 193.1
+          },
+          "jpeg_decode": {
+            "count": 100,
+            "total_us": 1396537.0,
+            "max_us": 13969.2,
+            "p50_us": 13964.7,
+            "p95_us": 13967.7
+          },
+          "finalize": {
+            "count": 100,
+            "total_us": 50682.1,
+            "max_us": 20113.2,
+            "p50_us": 241.0,
+            "p95_us": 501.4
+          },
+          "present": {
+            "count": 100,
+            "total_us": 2016403.5,
+            "max_us": 41632.2,
+            "p50_us": 20815.4,
+            "p95_us": 20818.4
+          },
+          "total": {
+            "count": 100,
+            "total_us": 4064190.2,
+            "max_us": 61902.7,
+            "p50_us": 41039.4,
+            "p95_us": 41288.8
+          }
+        }
+      },
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 5,
+        "psnr_db": 47.294,
+        "max_luma_error": 2
+      },
+      "sequence_sha256": "dc0585a39b6bb283b194289e3cb633d6d8a7c26229622ea2d26400ed3de346da",
+      "scene": "desktop",
+      "format": "jpeg"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 47.46,
+      "jpeg_scanout_swaps": 100,
+      "average_payload_bytes": 239516.6,
+      "average_wire_payload_bytes": 239785.0,
+      "transaction_us": {
+        "p50": 20615.1,
+        "p95": 20752.3
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 33794288,
+        "vsyncs": 2100,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 583153.7,
+            "max_us": 6226.3,
+            "p50_us": 5817.6,
+            "p95_us": 5966.8
+          },
+          "prepare": {
+            "count": 100,
+            "total_us": 19195.5,
+            "max_us": 193.1,
+            "p50_us": 191.6,
+            "p95_us": 193.1
+          },
+          "jpeg_decode": {
+            "count": 100,
+            "total_us": 1397752.6,
+            "max_us": 14047.1,
+            "p50_us": 13984.2,
+            "p95_us": 14044.1
+          },
+          "finalize": {
+            "count": 88,
+            "total_us": 44374.9,
+            "max_us": 20316.8,
+            "p50_us": 214.1,
+            "p95_us": 485.6
+          },
+          "present": {
+            "count": 100,
+            "total_us": 1738655.1,
+            "max_us": 41632.2,
+            "p50_us": 20815.4,
+            "p95_us": 20838.8
+          },
+          "total": {
+            "count": 100,
+            "total_us": 3783131.8,
+            "max_us": 61732.0,
+            "p50_us": 41004.2,
+            "p95_us": 41230.8
+          }
+        }
+      },
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 5,
+        "psnr_db": 47.381,
+        "max_luma_error": 2
+      },
+      "sequence_sha256": "9084103dce60c38f8d865df17e4510f13b5c3a7fedb9af0dd484c0d82e198df2",
+      "scene": "scroll",
+      "format": "jpeg"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 47.94,
+      "jpeg_scanout_swaps": 100,
+      "average_payload_bytes": 84250.0,
+      "average_wire_payload_bytes": 84500.5,
+      "transaction_us": {
+        "p50": 20630.8,
+        "p95": 20713.0
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 37216035,
+        "vsyncs": 2210,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 218869.8,
+            "max_us": 2401.3,
+            "p50_us": 2184.2,
+            "p95_us": 2302.1
+          },
+          "prepare": {
+            "count": 100,
+            "total_us": 19228.5,
+            "max_us": 193.1,
+            "p50_us": 191.6,
+            "p95_us": 193.1
+          },
+          "jpeg_decode": {
+            "count": 100,
+            "total_us": 882233.9,
+            "max_us": 8841.7,
+            "p50_us": 8826.8,
+            "p95_us": 8840.2
+          },
+          "finalize": {
+            "count": 100,
+            "total_us": 903443.0,
+            "max_us": 19011.4,
+            "p50_us": 9019.1,
+            "p95_us": 9281.3
+          },
+          "present": {
+            "count": 100,
+            "total_us": 2090890.6,
+            "max_us": 30143.7,
+            "p50_us": 20815.4,
+            "p95_us": 20816.9
+          },
+          "total": {
+            "count": 100,
+            "total_us": 4114665.7,
+            "max_us": 50815.3,
+            "p50_us": 41037.1,
+            "p95_us": 41216.6
+          }
+        }
+      },
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 52,
+        "psnr_db": 39.06,
+        "max_luma_error": 2
+      },
+      "sequence_sha256": "79c31e2a45a062c5346da13b9c1c2e804db66ad4e2360829fe6f9bda63585a91",
+      "scene": "dashboard",
+      "format": "jpeg"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 47.91,
+      "jpeg_scanout_swaps": 100,
+      "average_payload_bytes": 107541.5,
+      "average_wire_payload_bytes": 107786.2,
+      "transaction_us": {
+        "p50": 20635.4,
+        "p95": 21113.2
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 40595171,
+        "vsyncs": 2316,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 269524.9,
+            "max_us": 4522.7,
+            "p50_us": 2658.1,
+            "p95_us": 2823.9
+          },
+          "prepare": {
+            "count": 100,
+            "total_us": 19236.0,
+            "max_us": 193.1,
+            "p50_us": 191.6,
+            "p95_us": 193.1
+          },
+          "jpeg_decode": {
+            "count": 100,
+            "total_us": 890649.0,
+            "max_us": 8937.6,
+            "p50_us": 8897.1,
+            "p95_us": 8936.1
+          },
+          "finalize": {
+            "count": 99,
+            "total_us": 857319.5,
+            "max_us": 18429.0,
+            "p50_us": 8704.0,
+            "p95_us": 8875.0
+          },
+          "present": {
+            "count": 100,
+            "total_us": 2090910.0,
+            "max_us": 30134.7,
+            "p50_us": 20815.4,
+            "p95_us": 20816.9
+          },
+          "total": {
+            "count": 100,
+            "total_us": 4127639.3,
+            "max_us": 50840.8,
+            "p50_us": 41303.6,
+            "p95_us": 41401.9
+          }
+        }
+      },
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 48,
+        "psnr_db": 39.605,
+        "max_luma_error": 2
+      },
+      "sequence_sha256": "895361f1932819e9ee8041e83884b6f53d9bc0a6a5c2e7d5ca4c53d8e3d4f8bc",
+      "scene": "video",
+      "format": "jpeg"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 15.96,
+      "jpeg_scanout_swaps": null,
+      "average_payload_bytes": 2088960,
+      "average_wire_payload_bytes": 2088960,
+      "transaction_us": {
+        "p50": 61887.2,
+        "p95": 62246.5
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 47031285,
+        "vsyncs": 2636,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 4938519.5,
+            "max_us": 80234.4,
+            "p50_us": 48714.9,
+            "p95_us": 49663.5
+          },
+          "prepare": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "jpeg_decode": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "finalize": {
+            "count": 18,
+            "total_us": 26.9,
+            "max_us": 1.5,
+            "p50_us": 1.5,
+            "p95_us": 1.5
+          },
+          "present": {
+            "count": 100,
+            "total_us": 1307236.3,
+            "max_us": 19974.0,
+            "p50_us": 13378.6,
+            "p95_us": 13759.2
+          },
+          "total": {
+            "count": 100,
+            "total_us": 6245782.7,
+            "max_us": 100208.4,
+            "p50_us": 62071.1,
+            "p95_us": 62238.4
+          }
+        }
+      },
+      "readback": {
+        "exact": true,
+        "max_rgb_error": 0,
+        "psnr_db": null,
+        "max_luma_error": null
+      },
+      "sequence_sha256": "b6c2853b41e5e99761012d994aac0d8f46ef6391de14cf151a5fdbfb03e2630f",
+      "scene": "desktop",
+      "format": "rgb565"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 16.17,
+      "jpeg_scanout_swaps": null,
+      "average_payload_bytes": 2088960,
+      "average_wire_payload_bytes": 2088960,
+      "transaction_us": {
+        "p50": 61883.6,
+        "p95": 61993.2
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 53454965,
+        "vsyncs": 2961,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 4865927.7,
+            "max_us": 50491.9,
+            "p50_us": 48606.4,
+            "p95_us": 49017.3
+          },
+          "prepare": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "jpeg_decode": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "finalize": {
+            "count": 12,
+            "total_us": 18.0,
+            "max_us": 1.5,
+            "p50_us": 1.5,
+            "p95_us": 1.5
+          },
+          "present": {
+            "count": 100,
+            "total_us": 1339468.4,
+            "max_us": 13861.4,
+            "p50_us": 13527.6,
+            "p95_us": 13780.7
+          },
+          "total": {
+            "count": 100,
+            "total_us": 6205414.0,
+            "max_us": 62263.5,
+            "p50_us": 62143.7,
+            "p95_us": 62244.1
+          }
+        }
+      },
+      "readback": {
+        "exact": true,
+        "max_rgb_error": 0,
+        "psnr_db": null,
+        "max_luma_error": null
+      },
+      "sequence_sha256": "803c161b578dd67c405d77cd09a942d6d84c64b018328ff1bc53786052d4cee2",
+      "scene": "scroll",
+      "format": "rgb565"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 16.18,
+      "jpeg_scanout_swaps": null,
+      "average_payload_bytes": 2088960,
+      "average_wire_payload_bytes": 2088960,
+      "transaction_us": {
+        "p50": 61884.5,
+        "p95": 61988.6
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 59795507,
+        "vsyncs": 3281,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 4859849.6,
+            "max_us": 49635.6,
+            "p50_us": 48563.0,
+            "p95_us": 48815.1
+          },
+          "prepare": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "jpeg_decode": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "finalize": {
+            "count": 13,
+            "total_us": 19.5,
+            "max_us": 1.5,
+            "p50_us": 1.5,
+            "p95_us": 1.5
+          },
+          "present": {
+            "count": 100,
+            "total_us": 1345254.6,
+            "max_us": 13837.5,
+            "p50_us": 13599.5,
+            "p95_us": 13781.3
+          },
+          "total": {
+            "count": 100,
+            "total_us": 6205123.6,
+            "max_us": 62254.5,
+            "p50_us": 62170.6,
+            "p95_us": 62244.0
+          }
+        }
+      },
+      "readback": {
+        "exact": true,
+        "max_rgb_error": 0,
+        "psnr_db": null,
+        "max_luma_error": null
+      },
+      "sequence_sha256": "f35c2366583f5ca910f976dee484564fa9c6c3d4f23932fcbc8b494ff0c26ef6",
+      "scene": "dashboard",
+      "format": "rgb565"
+    },
+    {
+      "frames": 100,
+      "vsync": true,
+      "fps": 16.17,
+      "jpeg_scanout_swaps": null,
+      "average_payload_bytes": 2088960,
+      "average_wire_payload_bytes": 2088960,
+      "transaction_us": {
+        "p50": 61891.4,
+        "p95": 61982.7
+      },
+      "device": {
+        "clock_hz": 667968,
+        "ticks": 66094426,
+        "vsyncs": 3600,
+        "frames": 100,
+        "errors": 0,
+        "samples": 100,
+        "arm_control": 331901,
+        "stages": {
+          "usb_rx": {
+            "count": 100,
+            "total_us": 4860216.4,
+            "max_us": 49800.3,
+            "p50_us": 48566.7,
+            "p95_us": 48985.1
+          },
+          "prepare": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "jpeg_decode": {
+            "count": 0,
+            "total_us": 0.0,
+            "max_us": 0.0,
+            "p50_us": null,
+            "p95_us": null
+          },
+          "finalize": {
+            "count": 19,
+            "total_us": 28.4,
+            "max_us": 1.5,
+            "p50_us": 1.5,
+            "p95_us": 1.5
+          },
+          "present": {
+            "count": 100,
+            "total_us": 1347564.6,
+            "max_us": 13867.4,
+            "p50_us": 13586.0,
+            "p95_us": 13799.8
+          },
+          "total": {
+            "count": 100,
+            "total_us": 6207809.4,
+            "max_us": 62276.9,
+            "p50_us": 62162.4,
+            "p95_us": 62241.1
+          }
+        }
+      },
+      "readback": {
+        "exact": true,
+        "max_rgb_error": 0,
+        "psnr_db": null,
+        "max_luma_error": null
+      },
+      "sequence_sha256": "ad2c65ee40892cea7aac0018723dab621566a158bb1bc091da73669a67d2a719",
+      "scene": "video",
+      "format": "rgb565"
+    }
+  ]
+}

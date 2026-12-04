@@ -1,0 +1,45 @@
+{
+  "checks": {
+    "confirm_page": {
+      "diff_pixels": 0,
+      "countdown_shown": 59,
+      "scanout": "0x00200000",
+      "pass": true
+    },
+    "connected_page": {
+      "diff_pixels": 0,
+      "pass": true
+    },
+    "dot_breathing": {
+      "distinct_colors": 6,
+      "pass": true
+    },
+    "return_to_standby": {
+      "host_frame_shown": true,
+      "diff_pixels": 0,
+      "pass": true
+    },
+    "fill_holds_while_connected": {
+      "pass": true
+    },
+    "capability_api_v1": {
+      "capabilities": "0x000003FF",
+      "pass": true
+    },
+    "in_limit_reset": {
+      "before": 64,
+      "after": 512,
+      "pass": true
+    },
+    "fill_returns_after_disconnect": {
+      "diff_pixels": 0,
+      "pass": true
+    },
+    "bench_returns_to_standby": {
+      "diff_pixels": 0,
+      "pass": true
+    }
+  },
+  "passed": true,
+  "firmware": "TDOF-DISP-1.0"
+}

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trofeo-display"
+dynamic = ["version"]
+description = "Cross-platform (Windows/macOS) USB host & OTA tool for Trofeo Vision 9.16\" display"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = [
+    "pyusb>=1.2.1",
+    "libusb-package>=1.0.26; platform_system != 'Linux'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+stream = ["numpy>=1.26", "pillow>=10.1"]
+
+[project.scripts]
+trofeo = "trofeo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["trofeo*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "trofeo.__version__"}

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+
+# Firmware build artifacts
+firmware/build/
+*.o
+*.d
+*.elf
+*.map
+*.lst
+*.bin
+*.hex
+
+# Firmware backups & proprietary dumps (NEVER commit)
+*.dump
+*.bak
+backups/
+_analysis/
+_ref/
+TRCCCAP/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

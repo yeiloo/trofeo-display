@@ -1,0 +1,48 @@
+{
+  "image": "firmware/build/trofeo_fw.bin",
+  "sha256": "dfa4f67f93c7b407a066d1c7ba05068c9944d33286dd078ef5b6725417e85b96",
+  "fresh_boot": {
+    "refresh_mode": 0,
+    "refresh_hz": 48,
+    "configured_refresh_mode": 0,
+    "brightness": 70,
+    "boot_brightness": 70,
+    "idle_timeout_ms": 5000,
+    "boot_confirmed": true,
+    "boot_trusted": false,
+    "soft_rescued": false,
+    "in_packet": 64
+  },
+  "persisted": true,
+  "auto_confirm": true,
+  "refresh": {
+    "55": {
+      "measured_hz": 54.46,
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 5,
+        "psnr_db": 47.062,
+        "max_luma_error": 1
+      }
+    },
+    "60": {
+      "measured_hz": 59.81,
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 5,
+        "psnr_db": 47.062,
+        "max_luma_error": 1
+      }
+    },
+    "48": {
+      "measured_hz": 47.99,
+      "readback": {
+        "exact": false,
+        "max_rgb_error": 5,
+        "psnr_db": 47.062,
+        "max_luma_error": 1
+      }
+    }
+  },
+  "restored_defaults": true
+}
