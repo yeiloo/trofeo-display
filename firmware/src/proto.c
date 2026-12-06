@@ -968,12 +968,23 @@ void proto_run_loop(boot_ab_info_t *ab, uint32_t idle_rescue_ms, uint32_t auto_c
     int trial = 0;
     uint32_t trial_prev = 0u;
     uint32_t trial_start = 0u;
+#ifndef TDOF_USB_DIAG
+    /* Enumeration watchdog (1.2), see TDOF_USB_ENUM_* in proto.h. */
+    const uint32_t nosetup_limit = (uint32_t)(((uint64_t)TDOF_USB_ENUM_NOSETUP_MS * PROFILE_TICK_HZ) / 1000u);
+    uint32_t enum_resets = usbd_bus_reset_count();
+    uint32_t enum_setups = usbd_setup_count();
+    uint32_t enum_reset_t = 0u;
+    int enum_watch = 0;
+    uint32_t enum_unconf_resets = 0u;
+    uint32_t enum_kicks = 0u;
+#endif
     g_brightness = settings_get()->boot_brightness;
     g_idle_timeout_ms = settings_get()->idle_timeout_ms;
     standby_reset();
 
     for (;;) {
         int cfg = usbd_poll();
+        usbd_diag_drain();
 
         if (cfg && !armed_cmd) {
             if (usbd_bulk_out_start(g_cmd_buf, sizeof(g_cmd_buf)) == 0) {
@@ -1045,6 +1056,48 @@ void proto_run_loop(boot_ab_info_t *ab, uint32_t idle_rescue_ms, uint32_t auto_c
                 recover_start = profile_now();
             }
         }
+#ifndef TDOF_USB_DIAG
+        if (usbd_is_configured()) {
+            enum_watch = 0;
+            enum_unconf_resets = 0u;
+            enum_kicks = 0u;
+            enum_resets = usbd_bus_reset_count();
+        } else if (!trial) {
+            uint32_t now = profile_now();
+            uint32_t resets = usbd_bus_reset_count();
+            if (resets != enum_resets) {
+                enum_unconf_resets += resets - enum_resets;
+                enum_resets = resets;
+                enum_setups = usbd_setup_count();
+                enum_reset_t = now;
+                enum_watch = 1;
+            }
+            const char *why = (const char *)0;
+            if (enum_watch && usbd_setup_count() == enum_setups &&
+                (uint32_t)(now - enum_reset_t) >= nosetup_limit) {
+                why = "no SETUP after bus reset";
+            } else if (enum_unconf_resets >= TDOF_USB_ENUM_MAX_RESETS) {
+                why = "bus resets without configuration";
+            }
+            if (why) {
+                enum_watch = 0;
+                enum_unconf_resets = 0u;
+                enum_kicks++;
+                uart1_puts("[PROTO] USB enumeration stuck (");
+                uart1_puts(why);
+                if (enum_kicks > TDOF_USB_ENUM_MAX_KICKS && ab->confirmed) {
+                    uart1_puts(") -> watchdog reboot\n");
+                    usbd_disconnect();
+                    delay_ms(40u);
+                    soc_watchdog_reboot();
+                }
+                uart1_puts(") -> USB re-attach\n");
+                usbd_reattach(TDOF_USB_REATTACH_OFF_MS);
+                armed_cmd = 0;
+                enum_resets = usbd_bus_reset_count();
+            }
+        }
+#endif
         if (recovering) {
             if (usbd_bus_reset_count() != recover_resets) {
                 recovering = 0;

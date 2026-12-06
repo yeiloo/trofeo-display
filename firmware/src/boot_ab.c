@@ -185,12 +185,13 @@ int boot_ab_enter(boot_ab_info_t *out_info, int allow_soft_rescue) {
 
     /* Rescue policy for boots that never confirmed (crash, hang or a power cut):
      *  - untrusted image (fresh OTA): the first failure rescues;
-     *  - trusted image: one failure is tolerated (PCs often cut USB power while booting),
-     *    the second rescues.
+     *  - trusted image: two failures are tolerated (PCs cut USB power while booting, and
+     *    plugging a cable can bounce power twice), the third rescues. 1.0 only had one:
+     *    a 1.7 s and a 5 s boot while re-plugging an OTG cable sent it back to stock.
      * A rescue first resets non-default settings; with default settings it returns to stock.
      */
     int soft_rescue = 0;
-    uint32_t limit = trusted ? 2u : 1u;
+    uint32_t limit = trusted ? 3u : 1u;
     if (fails >= limit) {
         uart1_puts("[BOOT_AB] RESCUE TRIGGERED! ");
         uart1_put_u32(fails);
@@ -203,7 +204,7 @@ int boot_ab_enter(boot_ab_info_t *out_info, int allow_soft_rescue) {
         uart1_puts("[BOOT_AB] Stored settings are non-default -> resetting them and retrying.\n");
         soft_rescue = 1;
     } else if (fails) {
-        uart1_puts("[BOOT_AB] Previous boot was interrupted; tolerated for a trusted image.\n");
+        uart1_puts("[BOOT_AB] Previous boot(s) interrupted; tolerated for a trusted image.\n");
     }
 
     /* Determine next sequence number and slot index */

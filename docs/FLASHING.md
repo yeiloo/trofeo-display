@@ -11,42 +11,39 @@
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install ".\trofeo_display-1.0.0-py3-none-any.whl[stream]"
+python -m pip install ".\trofeo_display-1.2.0-py3-none-any.whl[stream]"
 trofeo --version
 trofeo list
 ```
 
-如果 PowerShell 阻止激活脚本，可直接用 `.venv` 下的解释器和 `trofeo.exe`。先运行 `.\.venv\Scripts\python.exe -m pip install ".\trofeo_display-1.0.0-py3-none-any.whl[stream]"`，再用 `.\.venv\Scripts\trofeo.exe list`。
+如果 PowerShell 阻止激活脚本，可直接用 `.venv` 下的解释器和 `trofeo.exe`。先运行 `.\.venv\Scripts\python.exe -m pip install ".\trofeo_display-1.2.0-py3-none-any.whl[stream]"`，再用 `.\.venv\Scripts\trofeo.exe list`。
 
 ### macOS
 
 ```bash
-brew install libusb
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "./trofeo_display-1.0.0-py3-none-any.whl[stream]"
+python -m pip install "./trofeo_display-1.2.0-py3-none-any.whl[stream]"
 trofeo --version
 trofeo list
 ```
 
-Python 和 Homebrew `libusb` 使用同一架构。Apple Silicon 优先使用原生 arm64 Python 和 `/opt/homebrew`。Intel Mac 的 Homebrew 默认位于 `/usr/local`。USB OTA 和发帧示例只需 USB 访问权限。
+wheel 会自动装好 libusb，一般不需要另装。如果已经用 Homebrew 装过 `libusb`（`brew install libusb`），会优先使用它，此时它要和 Python 是同一架构：Apple Silicon 用原生 arm64 Python 和 `/opt/homebrew`，Intel Mac 的 Homebrew 位于 `/usr/local`。刷机和发帧只需要 USB 访问权限，不需要录屏或管理员权限。
 
-两端的 `trofeo --version` 应显示 `trofeo 1.0.0`。源码安装时，在仓库根目录运行 `python -m pip install './host[stream]'`，示例位于 `host/examples/pixel_demo.py`。
+两端的 `trofeo --version` 应显示 `trofeo 1.2.0`。源码安装时，在仓库根目录运行 `python -m pip install './host[stream]'`，示例位于 `host/examples/pixel_demo.py`。
 
 ## 1. 从原厂首次 USB 刷入
 
-1. 校验下载的裸固件 `trofeo-vision-916-tdof-disp-1.0.bin`。macOS 运行 `shasum -a 256 trofeo-vision-916-tdof-disp-1.0.bin`。Windows 运行 `Get-FileHash .\trofeo-vision-916-tdof-disp-1.0.bin -Algorithm SHA256`。将输出与 `SHA256SUMS` 对照。
+1. 校验下载的裸固件 `trofeo-vision-916-tdof-disp-1.2.bin`。macOS 运行 `shasum -a 256 trofeo-vision-916-tdof-disp-1.2.bin`。Windows 运行 `Get-FileHash .\trofeo-vision-916-tdof-disp-1.2.bin -Algorithm SHA256`。将输出与 `SHA256SUMS` 对照。
 2. 运行 `trofeo list` 和 `trofeo probe`。应只看到一块目标原厂设备 `0416:5408`，并读到 `Checksum ... (OK)`。原厂参数页可能报告 `1920 x 599`，可视尺寸为 1920 × 462。
-3. 运行 `trofeo ota trofeo-vision-916-tdof-disp-1.0.bin`。核对 SHA-256、`ARM vector: OK` 和 `AppPart1` 目标槽，输入 `YES`。写入过程中保持供电和 USB 连接。CLI 会自动附加原厂 LY 校验值，输入文件使用裸 `.bin`。
-4. 等待设备重新枚举，运行 `trofeo list` 和 `trofeo open-info`。安装成功时，USB ID 变为 `0416:540F`，固件字段为 `TDOF-DISP-1.0`。面板应显示状态页，提示在倒计时内确认新固件。进度到 100% 只代表原厂报告完成写入，重启后的握手用于确认新固件可用。
+3. 运行 `trofeo ota trofeo-vision-916-tdof-disp-1.2.bin`。核对 SHA-256、`ARM vector: OK` 和 `AppPart1` 目标槽，输入 `YES`。写入过程中保持供电和 USB 连接。CLI 会自动附加原厂 LY 校验值，输入文件使用裸 `.bin`。
+4. 等待设备重新枚举，运行 `trofeo list` 和 `trofeo open-info`。安装成功时，USB ID 变为 `0416:540F`，固件字段为 `TDOF-DISP-1.2`。面板应显示状态页，提示在倒计时内确认新固件。进度到 100% 只代表原厂报告完成写入，重启后的握手用于确认新固件可用。
 
 ### 确认本次启动
 
 先运行发帧示例检查画面。若打开了亮度预览，关闭窗口后再运行 `trofeo open-confirm`。用 `trofeo open-info` 检查 `confirmed=True`。
 
-本次启动确认后，设备继续运行自主固件。新装的镜像在未确认且无有效 USB 命令时会尝试超时回退，设计超时约 60 秒。若上一次已留下未确认记录，再次启动时也会尝试回退。
-
-0.11 起，镜像确认过一次后即为可信：之后每次上电正常运行 15 秒会自动确认，不再需要主机，规则见[启动确认与回退](BOOT_AND_OTA.md#启动确认与回退011-起)。0.10 及更早的固件每次上电都需要主机确认。
+确认之前，新镜像如果约 60 秒内没有收到有效的 USB 命令，或者没确认就重启了，会自动回到原厂。确认过一次后，镜像就是可信镜像：之后每次上电运行约 3 秒自动确认，不再需要电脑，屏幕可以只接电源或接 ESP32 使用。规则见[启动确认与回退](BOOT_AND_OTA.md#启动确认与回退011-起)。
 
 ### 显示示例并预览亮度
 
@@ -68,7 +65,7 @@ python pixel_demo.py --preview
 先运行 `trofeo open-info`，确认设备处于自主固件模式，再校验待升级的裸 `.bin`。升级命令会直接写入备用槽，运行前核对型号和 SHA-256，并保持 USB 供电。
 
 ```bash
-trofeo open-ota trofeo-vision-916-tdof-disp-1.0.bin
+trofeo open-ota trofeo-vision-916-tdof-disp-1.2.bin
 ```
 
 设备校验并回读写入内容后重启。USB 重新出现 `0416:540F` 时，运行 `trofeo open-info` 检查固件版本。检查画面后确认新一次启动。
@@ -85,12 +82,16 @@ trofeo open-reboot-stock
 
 | 现象 | 处理方式 |
 |---|---|
-| `libusb could not be loaded` | macOS 确认已安装和 Python 同架构的 `libusb`。Apple Silicon 可用 `python -c 'import platform; print(platform.machine())'` 查看 Python 架构。 |
+| `libusb could not be loaded` | 重新安装 wheel（会带上 `libusb-package`）。macOS 上如果装了 Homebrew `libusb`，确认它和 Python 是同一架构，可用 `python -c 'import platform; print(platform.machine())'` 查看 Python 架构。 |
 | 系统和 `trofeo list` 都看不到设备 | 换数据线、直连 USB 端口，检查设备供电。Mac 可用 `ioreg -p IOUSB -l -w0` 查看系统是否枚举设备。 |
 | 系统看到设备，CLI 无法打开 | 退出占用接口的软件，重新插入，确认只连接一块目标设备。macOS 若弹出配件连接提示，允许连接该设备。 |
 | 上传后超时或 USB 断开 | 等待设备自行重启，再运行 `trofeo list`。按实际出现的 ID 选择 `probe` 或 `open-info`，确认当前固件后再决定是否重试。 |
 | `0416:540F` 可读但画面异常 | 暂不确认启动，运行 `trofeo open-reboot-stock` 即可主动回退。 |
 | 新固件无响应且超时后仍未回到原厂 | 等待写入过程结束后，尝试正常断电重上电。若设备始终没有 USB 响应，使用[单扇区硬件救砖](../tools/recovery/README.md)。 |
+
+## 用 ESP32-S3 驱动
+
+刷机和升级都在电脑上完成。刷好 1.2 并确认之后，屏幕就可以改接 ESP32-S3，接法、供电和注意事项见 [ESP32-S3 指南](ESP32.md)。
 
 ## 镜像和写入范围
 

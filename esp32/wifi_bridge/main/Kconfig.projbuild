@@ -1,0 +1,15 @@
+menu "Trofeo Wi-Fi bridge"
+
+config TROFEO_WIFI_SSID
+    string "Wi-Fi network name (SSID)"
+    default ""
+
+config TROFEO_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config TROFEO_HOSTNAME
+    string "Hostname shown to the router"
+    default "trofeo-bridge"
+
+endmenu

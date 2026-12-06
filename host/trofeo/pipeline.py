@@ -69,6 +69,27 @@ def _put_drop_oldest(q: queue.Queue, item) -> None:
                 pass
 
 
+def _put_unless_stopped(q: queue.Queue, item, stop_evt: threading.Event) -> bool:
+    """Blocking put that gives up once the pipeline is stopping (a dead consumer
+    would otherwise leave the producer waiting forever)."""
+    while True:
+        try:
+            q.put(item, timeout=0.1)
+            return True
+        except queue.Full:
+            if stop_evt.is_set():
+                return False
+
+
+def _get_unless_stopped(q: queue.Queue, stop_evt: threading.Event, sentinel):
+    while True:
+        try:
+            return q.get(timeout=0.1)
+        except queue.Empty:
+            if stop_evt.is_set():
+                return sentinel
+
+
 class PartialStreamPipeline:
     """3-thread pipeline: Thread 1 captures, Thread 2 diffs & encodes, Thread 3 sends over USB."""
 
@@ -135,12 +156,12 @@ class PartialStreamPipeline:
                     if drop_old:
                         _put_drop_oldest(cap_q, item)
                     else:
-                        cap_q.put(item)
+                        _put_unless_stopped(cap_q, item, stop_evt)
             except BaseException as exc:
                 errors.append(exc)
                 stop_evt.set()
             finally:
-                cap_q.put(sentinel)
+                _put_unless_stopped(cap_q, sentinel, stop_evt)
 
         def encode_worker() -> None:
             tracker = BufferAgeTracker(max_history=8)
@@ -155,7 +176,7 @@ class PartialStreamPipeline:
 
             try:
                 while not stop_evt.is_set():
-                    item = cap_q.get()
+                    item = _get_unless_stopped(cap_q, stop_evt, sentinel)
                     if item is sentinel:
                         break
                     native_rgb, changed_hint, ts = item
@@ -244,7 +265,8 @@ class PartialStreamPipeline:
                         expected_age=use_age,
                         is_full=(use_age == 0),
                     )
-                    tx_q.put(batch)
+                    if not _put_unless_stopped(tx_q, batch, stop_evt):
+                        break
                     tracker.commit(curr_dirty)
                     lossy_mask |= sent_lossy
                     lossy_mask &= ~sent_lossless
@@ -256,14 +278,14 @@ class PartialStreamPipeline:
                 errors.append(exc)
                 stop_evt.set()
             finally:
-                tx_q.put(sentinel)
+                _put_unless_stopped(tx_q, sentinel, stop_evt)
 
         def send_worker() -> None:
             state = initial_state
             last_report = time.perf_counter()
             try:
                 while not stop_evt.is_set():
-                    batch = tx_q.get()
+                    batch = _get_unless_stopped(tx_q, stop_evt, sentinel)
                     if batch is sentinel:
                         break
                     # If device unexpectedly has age==0 while batch wasn't full, flag resync and skip

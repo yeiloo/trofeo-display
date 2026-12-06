@@ -112,7 +112,8 @@ USB_INIT_CTRL_LOW_SET = 0x2
 USB_INIT_LEGACY_SPEED = 0x4  # 0.13 speed check, for A/B tests only
 # 0.15 experiment: bits 3-4 pick the UDC_SPEED (0x3B4)[1:0] value: 0 -> 2 (default), 1 -> 0, 2 -> 1, 3 -> 3
 USB_INIT_SPEED_SHIFT = 3
-USB_INIT_VARIANTS = tuple(range(32))
+USB_INIT_PHY_LEGACY = 0x20   # also write 0x13B to the PHY as up to 1.0 (breaks direct ESP32-S3 links)
+USB_INIT_VARIANTS = tuple(range(64))
 USB_SPEED_DECISIONS = {0: "undecided", 1: "high", 2: "full"}
 # Device leaves the bus ~20 ms after the request, for 300 ms, then re-enumerates.
 USB_SPEEDS = {1: "low", 2: "full", 3: "high"}  # libusb_speed values

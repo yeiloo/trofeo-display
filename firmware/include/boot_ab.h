@@ -22,7 +22,7 @@ typedef struct {
 
 /* Initialize A/B state on boot:
  *  - Reads latest slot in 0x1C0000.
- *  - If previous boot was NEVER confirmed healthy (e.g. crash or rapid double power-cycle):
+ *  - If the trailing boots were never confirmed healthy (1 for a fresh image, 3 for a trusted one):
  *      * with allow_soft_rescue != 0 (non-default settings are stored), continues booting
  *        and sets out_info->soft_rescue so the caller resets the settings first;
  *      * otherwise erases 0x1BF000 and reboots into untouched Stock App0 (does not return).

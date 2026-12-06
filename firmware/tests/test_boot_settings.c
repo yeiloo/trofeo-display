@@ -116,22 +116,24 @@ static void test_fresh_image_first_failure_goes_stock(void) {
     stock_is_selected(1);
 }
 
-static void test_trusted_image_tolerates_one_interruption(void) {
+static void test_trusted_image_tolerates_two_interruptions(void) {
     factory_reset();
     CHECK(power_on(1, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN); /* PC cut USB power during POST */
+    CHECK(power_on(0, NULL) == BOOT_RAN); /* cable bounced again */
     boot_ab_info_t ab;
     CHECK(power_on(1, &ab) == BOOT_RAN); /* tolerated, still trusted */
     CHECK(ab.trusted && !ab.soft_rescue);
     stock_is_selected(0);
 }
 
-static void test_trusted_image_two_interruptions_go_stock(void) {
+static void test_trusted_image_three_interruptions_go_stock(void) {
     factory_reset();
     CHECK(power_on(1, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);
-    CHECK(power_on(0, NULL) == BOOT_STOCK); /* the deliberate "power-cycle three times" rescue */
+    CHECK(power_on(0, NULL) == BOOT_RAN);
+    CHECK(power_on(0, NULL) == BOOT_STOCK); /* the deliberate "power-cycle four times" rescue */
     stock_is_selected(1);
 }
 
@@ -141,7 +143,8 @@ static void test_bad_settings_are_reset_before_going_stock(void) {
     settings_load();
     CHECK(settings_set(SETTINGS_KEY_REFRESH_MODE, SETTINGS_REFRESH_60HZ) == 0);
     CHECK(settings_save() == 0);
-    /* 60 Hz boots hang twice */
+    /* 60 Hz boots hang three times */
+    CHECK(power_on(0, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);
     boot_ab_info_t ab;
@@ -160,6 +163,7 @@ static void test_soft_rescue_then_failure_goes_stock(void) {
     CHECK(settings_save() == 0);
     CHECK(power_on(0, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);
+    CHECK(power_on(0, NULL) == BOOT_RAN);
     CHECK(power_on(0, NULL) == BOOT_RAN);  /* soft rescue, still hangs */
     CHECK(power_on(0, NULL) == BOOT_STOCK);
 }
@@ -173,14 +177,16 @@ static void test_rotation_keeps_trust_and_failures(void) {
     CHECK(power_on(1, &ab) == BOOT_RAN);
     CHECK(ab.trusted);
     CHECK(ab.seq == 41u);
-    /* Fill to the rotation point with one trailing failure, then rotate. */
-    while (ab.slot_index != 15u) {
+    /* Fill to the rotation point with two trailing failures, then rotate. */
+    while (ab.slot_index != 14u) {
         CHECK(power_on(1, &ab) == BOOT_RAN);
     }
-    CHECK(power_on(0, &ab) == BOOT_RAN); /* failure lands right before rotation */
-    CHECK(power_on(0, &ab) == BOOT_RAN); /* tolerated (1 failure), rotates */
+    CHECK(power_on(0, &ab) == BOOT_RAN); /* failures land right before rotation */
+    CHECK(power_on(0, &ab) == BOOT_RAN);
+    CHECK(power_on(0, &ab) == BOOT_RAN); /* tolerated (2 failures), rotates */
     CHECK(ab.trusted);
-    CHECK(power_on(0, NULL) == BOOT_STOCK); /* the carried failure still counts */
+    CHECK(ab.slot_index == 3u);           /* trust record + 2 carried failures + this boot */
+    CHECK(power_on(0, NULL) == BOOT_STOCK); /* the carried failures still count */
 }
 
 static void test_power_cut_while_writing_boot_record(void) {
@@ -264,8 +270,8 @@ static void test_settings_stay_out_of_image_area(void) {
 int main(void) {
     RUN(test_fresh_image_confirm_then_trusted);
     RUN(test_fresh_image_first_failure_goes_stock);
-    RUN(test_trusted_image_tolerates_one_interruption);
-    RUN(test_trusted_image_two_interruptions_go_stock);
+    RUN(test_trusted_image_tolerates_two_interruptions);
+    RUN(test_trusted_image_three_interruptions_go_stock);
     RUN(test_bad_settings_are_reset_before_going_stock);
     RUN(test_soft_rescue_then_failure_goes_stock);
     RUN(test_rotation_keeps_trust_and_failures);

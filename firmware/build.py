@@ -70,7 +70,8 @@ def find_tool(name: str, toolchain_bin: Path | None) -> str:
     )
 
 
-def build(toolchain_bin: Path | None, target_name: str, cache_mode: str = "full") -> None:
+def build(toolchain_bin: Path | None, target_name: str, cache_mode: str = "full",
+          usb_diag: bool = False) -> None:
     gcc = find_tool("arm-none-eabi-gcc", toolchain_bin)
     objcopy = find_tool("arm-none-eabi-objcopy", toolchain_bin)
     size = find_tool("arm-none-eabi-size", toolchain_bin)
@@ -85,6 +86,7 @@ def build(toolchain_bin: Path | None, target_name: str, cache_mode: str = "full"
         gcc,
         *CFLAGS,
         f"-DTDOF_CACHE_MODE={('off', 'instruction', 'full').index(cache_mode)}",
+        *(["-DTDOF_USB_DIAG=1"] if usb_diag else []),
         "-T",
         str(LINKER_SCRIPT),
         f"-Wl,-Map={map_path}",
@@ -115,12 +117,16 @@ def build(toolchain_bin: Path | None, target_name: str, cache_mode: str = "full"
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build Trofeo Vision ARM926EJ-S firmware")
     ap.add_argument("--toolchain-bin", type=Path, default=None, help="Path to arm-none-eabi bin/")
-    ap.add_argument("--name", default="trofeo_fw", help="Output artifact stem (default: trofeo_fw)")
+    ap.add_argument("--name", default=None,
+                    help="Output artifact stem (default: trofeo_fw, or trofeo_fw_usbdiag with --usb-diag)")
     ap.add_argument("--cache-mode", choices=("off", "instruction", "full"), default="full",
                     help="ARM926EJ-S cache/MMU mode (default: full)")
+    ap.add_argument("--usb-diag", action="store_true",
+                    help="USB diagnostic build for 1.1 bring-up (buffered UART event log; not for release)")
     args = ap.parse_args()
+    name = args.name or ("trofeo_fw_usbdiag" if args.usb_diag else "trofeo_fw")
     try:
-        build(args.toolchain_bin, args.name, args.cache_mode)
+        build(args.toolchain_bin, name, args.cache_mode, args.usb_diag)
         return 0
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)

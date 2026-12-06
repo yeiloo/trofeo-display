@@ -70,12 +70,26 @@
 #define TDOF_CFG_FLAG_SET_IDLE_TIMEOUT 0x0001u /* Apply arg2 as stream idle standby timeout in ms (0 = disabled) */
 #define TDOF_CFG_FLAG_IDLE_ONLY        0x0002u /* Only update idle timeout; keep target_fps & pixel format */
 
-#define FW_VERSION_STR                 "TDOF-DISP-1.0"
+#ifdef TDOF_USB_DIAG
+#define FW_VERSION_STR                 "TDOF-DISP-UD2" /* USB diagnostic build v2, not for release */
+#else
+#define FW_VERSION_STR                 "TDOF-DISP-1.2"
+#endif
 /* USB recovery after a Bulk IN the host gave up on (0.13). */
 #define TDOF_USB_REATTACH_OFF_MS       300u
 #define TDOF_USB_REENUM_MS             5000u
 #define TDOF_USB_TRIAL_MS              10000u /* host-requested init variant must configure */
-#define TDOF_AUTO_CONFIRM_MS           15000u
+/* Enumeration watchdog (1.2). A host that resets the bus but never gets a SETUP
+ * through (or keeps resetting without configuring) leaves the controller stuck until
+ * the display is power-cycled (direct ESP32-S3 link, display powered first or both
+ * rebooted together). Re-attach after TDOF_USB_ENUM_NOSETUP_MS without a SETUP, or
+ * after TDOF_USB_ENUM_MAX_RESETS bus resets without SET_CONFIGURATION; after
+ * TDOF_USB_ENUM_MAX_KICKS re-attaches in a row a confirmed image reboots.
+ */
+#define TDOF_USB_ENUM_NOSETUP_MS       1000u
+#define TDOF_USB_ENUM_MAX_RESETS       4u
+#define TDOF_USB_ENUM_MAX_KICKS        3u
+#define TDOF_AUTO_CONFIRM_MS           3000u  /* trusted image: healthy after 3 s in the main loop */
 #define TDOF_DEFAULT_IDLE_TIMEOUT_MS   5000u
 #define TDOF_MAX_IDLE_TIMEOUT_MS       3600000u
 

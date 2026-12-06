@@ -32,7 +32,7 @@ from trofeo.ota import flash_ota
 
 OPEN_ID = (0x0416, 0x540F)
 STOCK_ID = (0x0416, 0x5408)
-AUTO_CONFIRM_S = 15
+AUTO_CONFIRM_S = 15  # 0.11-1.0; 1.1 confirms after 3 s, waiting longer is harmless
 
 
 def usb_ids() -> set[tuple[int, int]]:

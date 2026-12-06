@@ -154,6 +154,7 @@ static volatile uint32_t g_in_failures;
 static volatile uint32_t g_in_failure_pending;
 static volatile uint32_t g_bus_resets;
 static volatile uint32_t g_reattaches;
+static volatile uint32_t g_setups;          /* SETUP packets handled (1.2 enumeration watchdog) */
 static uint32_t g_in_limit = 512u;
 
 /* Link speed and init variants (0.14). See usbd_is_high_speed() and usbd.h. */
@@ -187,6 +188,455 @@ static void usbd_fill_diag(void) {
     g_diag[15] = (uint32_t)g_bulk_out_active | ((uint32_t)g_bulk_out_complete << 1) |
                  ((g_last_fs_reads & 0x1FFu) << 4) | (g_in_limit << 16);
 }
+
+/* ---------------- USB diagnostic build (TDOF_USB_DIAG, 1.1 bring-up only) ----------------
+ * Records controller events into a RAM ring from the USB paths, without touching UART
+ * there, and prints them from the main loop with non-blocking UART writes once the bus
+ * has been quiet for UD_QUIET_MS. For every bus reset it snapshots the controller
+ * registers, then for UD_WINDOW_MS samples UDC_LINE_STAT (0x3B8) on every poll and logs
+ * each new INT_STAT0/1 bit. SETUP bytes, EP0 IN / Status OUT completions and the speed
+ * decision are logged at any time. Built by `build.py --usb-diag`; never in a release.
+ */
+#ifdef TDOF_USB_DIAG
+#define UD_RING        64u
+#define UD_WINDOW_MS   500u
+#define UD_QUIET_MS    20u
+#define UD_LS_EVENTS   24u
+#define UD_HB_MS       2000u
+
+enum {
+    UD_INIT = 1, UD_RESET, UD_INT, UD_LS, UD_SETUP, UD_SETUP_SKIP, UD_IN_DONE, UD_OUT_DONE,
+    UD_SUSPEND, UD_RESUME, UD_SET_CFG, UD_SPEED, UD_SUMMARY, UD_LS_HIST, UD_HEARTBEAT,
+    UD_EXP_ACTION, UD_EXP_NEXT
+};
+
+/* v2 (2026-12-04): Full-Speed fallback experiments for a direct ESP32-S3 link, where
+ * 0x3B8 stays at 0x22 after every bus reset and no SETUP arrives. While enumeration
+ * keeps failing, each experiment gets UD_EXP_TRIES bus resets, then the device
+ * re-attaches with the next one. A window that sees a SETUP stops the rotation, so a
+ * working host (Mac, hub) stays on experiment 0. Everything here is register state in
+ * RAM; a power cycle restores the defaults.
+ *   init-time:  1-3 UDC_SPEED[1:0] = 0/1/3, 4 UDC_CTRL[15:0] = 0xFFFF,
+ *               5 PHY: flip the 0x13B write (the default became "no 0x13B" after this
+ *                 experiment found it), 6 UDC_MISC |= 0x04 only (no 0x30)
+ *   runtime (UD_EXP_AT_MS after a reset, only while 0x3B8 == 0x22):
+ *               7 D+ pull-up off for 1 ms, 8 full controller re-init,
+ *               9 write 0x3B8 = 0x24 (is it writable?)
+ */
+#define UD_EXP_COUNT   10u
+#define UD_EXP_TRIES   2u
+#define UD_EXP_AT_MS   25u
+static const char *const ud_exp_name[UD_EXP_COUNT] = {
+    "baseline", "SPD[1:0]=0", "SPD[1:0]=1", "SPD[1:0]=3", "CTRL[15:0]=FFFF",
+    "PHY flip 0x13B write", "MISC 0x04 only", "D+ pulse 1ms @25ms", "re-init @25ms",
+    "write 0x3B8=0x24 @25ms"
+};
+
+typedef struct {
+    uint32_t t;       /* profile ticks */
+    uint32_t rel;     /* ticks since the last bus reset (or init) when logged */
+    uint32_t type;
+    uint32_t v[8];
+} ud_event_t;
+
+static ud_event_t ud_ring[UD_RING];
+static uint32_t ud_head, ud_tail, ud_dropped;
+static uint32_t ud_reset_t, ud_last_event_t, ud_hb_t;
+static uint32_t ud_window;
+static uint32_t ud_ls_last, ud_ls_reads, ud_ls_fs, ud_ls_events;
+static uint32_t ud_seen0, ud_seen1;
+static uint32_t ud_hist_val[3], ud_hist_cnt[3], ud_hist_other;
+static uint32_t ud_hb_ls, ud_hb_st0, ud_hb_st1;
+static uint32_t ud_exp, ud_exp_fails, ud_exp_done, ud_exp_acted, ud_exp_reattach;
+static uint32_t ud_setups;   /* SETUPs handled since the last bus reset */
+
+static void ud_log(uint32_t type, uint32_t a, uint32_t b, uint32_t c, uint32_t d,
+                   uint32_t e, uint32_t f, uint32_t g, uint32_t h) {
+    uint32_t now = profile_now();
+    ud_last_event_t = now;
+    if (ud_head - ud_tail >= UD_RING) {
+        ud_dropped++;
+        return;
+    }
+    ud_event_t *ev = &ud_ring[ud_head % UD_RING];
+    if (type == UD_SETUP) {
+        ud_setups++;
+    }
+    ev->t = now;
+    ev->rel = now - ud_reset_t;
+    ev->type = type;
+    ev->v[0] = a; ev->v[1] = b; ev->v[2] = c; ev->v[3] = d;
+    ev->v[4] = e; ev->v[5] = f; ev->v[6] = g; ev->v[7] = h;
+    ud_head++;
+}
+
+static uint32_t ud_ticks(uint32_t ms) {
+    return (uint32_t)(((uint64_t)ms * PROFILE_TICK_HZ) / 1000u);
+}
+
+static void ud_regs_event(uint32_t type, uint32_t extra) {
+    ud_log(type, UDC_LINE_STAT, UDC_SPEED, UDC_CTRL, UDC_MISC, UDC_EP0_CTRL, UDC_STALL,
+           UDC_PHY_DATA, extra);
+}
+
+static void ud_on_reset(void) {
+    uint32_t raw0 = UDC_INT_STAT0, raw1 = UDC_INT_STAT1;
+    ud_reset_t = profile_now();
+    ud_regs_event(UD_RESET, g_hs_latched | (g_bus_resets << 8));
+    ud_log(UD_INT, raw0, raw1, UDC_INT_EN0, UDC_INT_EN1, UDC_EP0_CTRL, 1u, 0u, 0u);
+    /* Clear the status bits the driver never handles so each one shows up fresh. */
+    UDC_INT_STAT0 = raw0 & ~UDC_INT_EN0 & ~1u;
+    UDC_INT_STAT1 = raw1 & ~UDC_INT_EN1;
+    ud_window = 1u;
+    ud_setups = 0u;
+    ud_exp_acted = 0u;
+    ud_ls_last = 0xFFFFFFFFu;
+    ud_ls_reads = ud_ls_fs = ud_ls_events = 0u;
+    ud_seen0 = ud_seen1 = 0u;
+    for (uint32_t i = 0; i < 3u; ++i) {
+        ud_hist_cnt[i] = 0u;
+    }
+    ud_hist_other = 0u;
+}
+
+static void ud_sample(void) {
+    uint32_t now = profile_now();
+    if (ud_window) {
+        uint32_t ls = UDC_LINE_STAT;
+        ud_ls_reads++;
+        if (ls & 4u) {
+            ud_ls_fs++;
+        }
+        uint32_t i = 0u;
+        while (i < 3u && ud_hist_cnt[i] && ud_hist_val[i] != ls) {
+            ++i;
+        }
+        if (i < 3u) {
+            ud_hist_val[i] = ls;
+            ud_hist_cnt[i]++;
+        } else {
+            ud_hist_other++;
+        }
+        if (ls != ud_ls_last) {
+            ud_ls_last = ls;
+            if (ud_ls_events < UD_LS_EVENTS) {
+                ud_ls_events++;
+                ud_log(UD_LS, ls, ud_ls_reads, 0u, 0u, 0u, 0u, 0u, 0u);
+            }
+        }
+        uint32_t r0 = UDC_INT_STAT0, r1 = UDC_INT_STAT1;
+        uint32_t n0 = r0 & ~ud_seen0, n1 = r1 & ~ud_seen1;
+        if (n0 | n1) {
+            ud_seen0 |= n0;
+            ud_seen1 |= n1;
+            ud_log(UD_INT, n0, n1, r0, r1, UDC_EP0_CTRL, 0u, 0u, 0u);
+        }
+        if (ud_exp >= 7u && !ud_exp_acted && ls == 0x22u &&
+            now - ud_reset_t >= ud_ticks(UD_EXP_AT_MS)) {
+            ud_exp_acted = 1u;
+            ud_log(UD_EXP_ACTION, ud_exp, ls, UDC_CTRL, 0u, 0u, 0u, 0u, 0u);
+            if (ud_exp == 7u) {
+                UDC_CTRL |= 0x80000000u;
+                delay_ms(1u);
+                UDC_CTRL &= ~0x80000000u;
+            } else if (ud_exp == 8u) {
+                uint32_t t = ud_reset_t;
+                usbd_init();
+                ud_reset_t = t;  /* keep the window anchored to the bus reset */
+            } else {
+                UDC_LINE_STAT = (ls & ~2u) | 4u;
+            }
+            ud_log(UD_EXP_ACTION, ud_exp, UDC_LINE_STAT, UDC_CTRL, 1u, 0u, 0u, 0u, 0u);
+        }
+        if (now - ud_reset_t >= ud_ticks(UD_WINDOW_MS)) {
+            ud_window = 0u;
+            ud_log(UD_SUMMARY, ud_ls_reads, ud_ls_fs, ud_seen0, ud_seen1, ls, g_hs_latched,
+                   (uint32_t)g_configured, UDC_EP0_CTRL);
+            ud_log(UD_LS_HIST, ud_hist_val[0], ud_hist_cnt[0], ud_hist_val[1], ud_hist_cnt[1],
+                   ud_hist_val[2], ud_hist_cnt[2], ud_hist_other, 0u);
+            ud_hb_t = now;
+            if (ud_setups || g_configured) {
+                if (!ud_exp_done) {
+                    ud_exp_done = 1u;  /* this one works: stay on it */
+                    ud_log(UD_EXP_NEXT, ud_exp, ud_setups, 1u, 0u, 0u, 0u, 0u, 0u);
+                }
+            } else if (!ud_exp_done && ++ud_exp_fails >= UD_EXP_TRIES) {
+                ud_exp_fails = 0u;
+                if (ud_exp + 1u < UD_EXP_COUNT) {
+                    ud_exp++;
+                    ud_exp_reattach = 1u;
+                    ud_log(UD_EXP_NEXT, ud_exp, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+                } else {
+                    ud_exp_done = 1u;
+                    ud_log(UD_EXP_NEXT, ud_exp, 0u, 2u, 0u, 0u, 0u, 0u, 0u);
+                }
+            }
+        }
+        return;
+    }
+    if (now - ud_hb_t >= ud_ticks(UD_HB_MS)) {
+        uint32_t ls = UDC_LINE_STAT, r0 = UDC_INT_STAT0, r1 = UDC_INT_STAT1;
+        int changed = ls != ud_hb_ls || r0 != ud_hb_st0 || r1 != ud_hb_st1;
+        if (changed || now - ud_hb_t >= 5u * ud_ticks(UD_HB_MS)) {
+            ud_hb_ls = ls;
+            ud_hb_st0 = r0;
+            ud_hb_st1 = r1;
+            ud_log(UD_HEARTBEAT, ls, r0, r1, g_bus_resets, (uint32_t)g_configured, UDC_EP0_CTRL,
+                   UDC_SPEED, 0u);
+            ud_hb_t = now;
+        }
+    }
+}
+
+/* ---- Non-blocking printer, called from the main loop ---- */
+static char ud_line[200];
+static uint32_t ud_pos, ud_len;
+
+static void ud_put(const char *s) {
+    while (*s && ud_len < sizeof(ud_line) - 3u) {
+        ud_line[ud_len++] = *s++;
+    }
+}
+
+static void ud_hex(uint32_t v, uint32_t digits) {
+    static const char hex[] = "0123456789ABCDEF";
+    char buf[9];
+    for (uint32_t i = 0; i < digits; ++i) {
+        buf[i] = hex[(v >> ((digits - 1u - i) * 4u)) & 0xFu];
+    }
+    buf[digits] = 0;
+    ud_put(buf);
+}
+
+static void ud_dec(uint32_t v) {
+    char buf[12];
+    int n = 11;
+    buf[n] = 0;
+    do {
+        buf[--n] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v && n > 0);
+    ud_put(&buf[n]);
+}
+
+static void ud_kv(const char *k, uint32_t v) {
+    ud_put(" ");
+    ud_put(k);
+    ud_put("=");
+    ud_hex(v, 8u);
+}
+
+static void ud_format(const ud_event_t *ev) {
+    const uint32_t *v = ev->v;
+    uint32_t rel_us = (uint32_t)(((uint64_t)ev->rel * 1000000u) / PROFILE_TICK_HZ);
+    ud_len = 0u;
+    ud_put("[UD] ");
+    if (ev->type == UD_INIT || ev->type == UD_RESET || ev->type == UD_HEARTBEAT) {
+        ud_dec((uint32_t)(((uint64_t)ev->t * 1000u) / PROFILE_TICK_HZ));
+        ud_put("ms ");
+    } else {
+        ud_put("+");
+        ud_dec(rel_us);
+        ud_put("us ");
+    }
+    switch (ev->type) {
+    case UD_INIT:
+    case UD_RESET:
+        if (ev->type == UD_INIT) {
+            ud_put("INIT exp=");
+            ud_dec(v[7] >> 8);
+            ud_put(" (");
+            ud_put(ud_exp_name[(v[7] >> 8) % UD_EXP_COUNT]);
+            ud_put(")");
+        } else {
+            ud_put("RESET #");
+            ud_dec((v[7] >> 8) + 1u);
+            ud_put(" prev_speed=");
+            ud_put((v[7] & 0xFFu) == 1u ? "HS" : (v[7] & 0xFFu) == 2u ? "FS" : "-");
+        }
+        ud_kv("LS", v[0]);
+        ud_kv("SPD", v[1]);
+        ud_kv("CTRL", v[2]);
+        ud_kv("MISC", v[3]);
+        ud_kv("EP0", v[4]);
+        ud_kv("STALL", v[5]);
+        ud_kv("PHY", v[6]);
+        break;
+    case UD_INT:
+        ud_put(v[5] ? "INT-AT-RESET" : "INT+");
+        ud_kv("st0", v[0]);
+        ud_kv("st1", v[1]);
+        ud_kv(v[5] ? "en0" : "raw0", v[2]);
+        ud_kv(v[5] ? "en1" : "raw1", v[3]);
+        ud_kv("EP0", v[4]);
+        break;
+    case UD_LS:
+        ud_put("LS");
+        ud_kv("val", v[0]);
+        ud_put(" bit2=");
+        ud_put((v[0] & 4u) ? "FS" : "HS");
+        ud_put(" read#");
+        ud_dec(v[1]);
+        break;
+    case UD_SETUP: {
+        ud_put("SETUP");
+        for (uint32_t i = 0; i < 8u; ++i) {
+            uint32_t w = i < 4u ? v[0] : v[1];
+            ud_put(" ");
+            ud_hex((w >> ((i & 3u) * 8u)) & 0xFFu, 2u);
+        }
+        ud_kv("EP0", v[2]);
+        ud_kv("LS", v[3]);
+        ud_put(" speed=");
+        ud_put(v[4] == 1u ? "HS" : v[4] == 2u ? "FS" : "-");
+        break;
+    }
+    case UD_SETUP_SKIP:
+        ud_put("SETUP-INT but EP0[2:1]=0, not handled");
+        ud_kv("EP0", v[0]);
+        break;
+    case UD_IN_DONE:
+        ud_put("EP0-IN-DONE");
+        ud_kv("EP0", v[0]);
+        ud_put(" rem=");
+        ud_dec(v[1]);
+        ud_put(" zlp=");
+        ud_dec(v[2]);
+        break;
+    case UD_OUT_DONE:
+        ud_put("EP0-STATUS-OUT-DONE");
+        ud_kv("EP0", v[0]);
+        break;
+    case UD_SUSPEND:
+        ud_put("SUSPEND");
+        break;
+    case UD_RESUME:
+        ud_put("RESUME");
+        break;
+    case UD_SET_CFG:
+        ud_put("SET_CONFIGURATION (hw)");
+        break;
+    case UD_SPEED:
+        ud_put("SPEED-DECISION fs_reads=");
+        ud_dec(v[0]);
+        ud_put("/256 -> ");
+        ud_put(v[1] ? "HS" : "FS");
+        ud_kv("LS", v[2]);
+        break;
+    case UD_SUMMARY:
+        ud_put("WINDOW-END reads=");
+        ud_dec(v[0]);
+        ud_put(" bit2_FS=");
+        ud_dec(v[1]);
+        ud_kv("seen0", v[2]);
+        ud_kv("seen1", v[3]);
+        ud_kv("LS", v[4]);
+        ud_put(" speed=");
+        ud_put(v[5] == 1u ? "HS" : v[5] == 2u ? "FS" : "-");
+        ud_put(" cfg=");
+        ud_dec(v[6]);
+        ud_kv("EP0", v[7]);
+        break;
+    case UD_LS_HIST:
+        ud_put("LS-HIST");
+        for (uint32_t i = 0; i < 3u; ++i) {
+            if (v[i * 2u + 1u]) {
+                ud_put(" ");
+                ud_hex(v[i * 2u], 8u);
+                ud_put("x");
+                ud_dec(v[i * 2u + 1u]);
+            }
+        }
+        if (v[6]) {
+            ud_put(" other=");
+            ud_dec(v[6]);
+        }
+        break;
+    case UD_EXP_ACTION:
+        ud_put(v[3] ? "EXP-ACTION done exp=" : "EXP-ACTION exp=");
+        ud_dec(v[0]);
+        ud_put(" (");
+        ud_put(ud_exp_name[v[0] % UD_EXP_COUNT]);
+        ud_put(")");
+        ud_kv("LS", v[1]);
+        ud_kv("CTRL", v[2]);
+        break;
+    case UD_EXP_NEXT:
+        if (v[2] == 1u) {
+            ud_put("EXP-RESULT exp=");
+            ud_dec(v[0]);
+            ud_put(" (");
+            ud_put(ud_exp_name[v[0] % UD_EXP_COUNT]);
+            ud_put(") SETUP RECEIVED x");
+            ud_dec(v[1]);
+            ud_put(" -> staying on it");
+        } else if (v[2] == 2u) {
+            ud_put("EXP-RESULT all experiments failed, staying on the last one");
+        } else {
+            ud_put("EXP-NEXT failed twice -> re-attach with exp=");
+            ud_dec(v[0]);
+            ud_put(" (");
+            ud_put(ud_exp_name[v[0] % UD_EXP_COUNT]);
+            ud_put(")");
+        }
+        break;
+    case UD_HEARTBEAT:
+        ud_put("HB");
+        ud_kv("LS", v[0]);
+        ud_kv("raw0", v[1]);
+        ud_kv("raw1", v[2]);
+        ud_put(" resets=");
+        ud_dec(v[3]);
+        ud_put(" cfg=");
+        ud_dec(v[4]);
+        ud_kv("EP0", v[5]);
+        ud_kv("SPD", v[6]);
+        break;
+    default:
+        ud_put("?");
+        break;
+    }
+    ud_line[ud_len++] = '\r';
+    ud_line[ud_len++] = '\n';
+    ud_pos = 0u;
+}
+
+void usbd_diag_drain(void) {
+    if (ud_exp_reattach) {
+        ud_exp_reattach = 0u;
+        usbd_reattach(300u);
+    }
+    if (ud_pos < ud_len) {
+        while (ud_pos < ud_len && (UART1_STATUS & 0x20u) == 0u) {
+            UART1_DATA = (uint32_t)(uint8_t)ud_line[ud_pos++];
+        }
+        return;
+    }
+    if (ud_tail == ud_head) {
+        return;
+    }
+    if (profile_now() - ud_last_event_t < ud_ticks(UD_QUIET_MS) && ud_head - ud_tail < UD_RING / 2u) {
+        return;
+    }
+    if (ud_dropped) {
+        ud_len = 0u;
+        ud_put("[UD] ring full, dropped ");
+        ud_dec(ud_dropped);
+        ud_put(" event(s)\r\n");
+        ud_pos = 0u;
+        ud_dropped = 0u;
+        return;
+    }
+    ud_format(&ud_ring[ud_tail % UD_RING]);
+    ud_tail++;
+}
+
+#define UD_LOG(type, a, b, c, d, e) ud_log((type), (a), (b), (c), (d), (e), 0u, 0u, 0u)
+#define USBD_LOG_PUTS(s) ((void)0)
+#else
+#define UD_LOG(type, a, b, c, d, e) ((void)0)
+#define USBD_LOG_PUTS(s) uart1_puts(s)
+#endif /* TDOF_USB_DIAG */
 
 static void ep0_stall(void) {
     UDC_STALL |= 1u;
@@ -292,11 +742,14 @@ static void usbd_handle_setup(void) {
     uint32_t w0 = UDC_EP0_SETUP_DATA;
     uint32_t w1 = UDC_EP0_SETUP_DATA;
 
+    g_setups++;
+
     uint8_t  bmRequestType = (uint8_t)(w0 & 0xFFu);
     uint8_t  bRequest      = (uint8_t)((w0 >> 8) & 0xFFu);
     uint16_t wValue        = (uint16_t)((w0 >> 16) & 0xFFFFu);
     uint16_t wIndex        = (uint16_t)(w1 & 0xFFFFu);
     uint16_t wLength       = (uint16_t)((w1 >> 16) & 0xFFFFu);
+    UD_LOG(UD_SETUP, w0, w1, UDC_EP0_CTRL, UDC_LINE_STAT, g_hs_latched);
 
     uint8_t req_type = (bmRequestType >> 5) & 3u;
 
@@ -355,7 +808,7 @@ static void usbd_handle_setup(void) {
     /* Vendor Request (type == 2): Microsoft WinUSB OS Descriptor */
     if (req_type == 2u && bRequest == MSFT_VENDOR_CODE && (bmRequestType & 0x80u)) {
         if (wIndex == 0x0004u) {
-            uart1_puts("[USBD] Serving WinUSB CompatID (wIndex=4)\n");
+            USBD_LOG_PUTS("[USBD] Serving WinUSB CompatID (wIndex=4)\n");
             ep0_start_in(desc_winusb_compat, sizeof(desc_winusb_compat), wLength);
             return;
         }
@@ -416,6 +869,10 @@ uint32_t usbd_bus_reset_count(void) {
     return g_bus_resets;
 }
 
+uint32_t usbd_setup_count(void) {
+    return g_setups;
+}
+
 uint32_t usbd_reattach_count(void) {
     return g_reattaches;
 }
@@ -462,10 +919,19 @@ void usbd_init(void) {
     UDC_MISC |= 0x04u;
     UDC_DMA_INT_EN = 0u;
     UDC_CFG = 0u;
+#ifdef TDOF_USB_DIAG
+    UDC_MISC |= (ud_exp == 6u) ? 0x04u : 0x34u;
+#else
     UDC_MISC |= 0x34u;
+#endif
     {
         static const uint8_t speed_field[4] = {2u, 0u, 1u, 3u}; /* default 2 */
         uint32_t sel = (g_init_variant & USBD_INIT_SPEED_MASK) >> USBD_INIT_SPEED_SHIFT;
+#ifdef TDOF_USB_DIAG
+        if (ud_exp >= 1u && ud_exp <= 3u) {
+            sel = ud_exp;
+        }
+#endif
         UDC_SPEED = (UDC_SPEED & ~3u) | speed_field[sel];
     }
 
@@ -482,7 +948,11 @@ void usbd_init(void) {
     UDC_INT_EN0 = 0u;
     UDC_INT_EN0 = 0x00070005u;
 
+#ifdef TDOF_USB_DIAG
+    if ((g_init_variant & USBD_INIT_CTRL_LOW_SET) || ud_exp == 4u) {
+#else
     if (g_init_variant & USBD_INIT_CTRL_LOW_SET) {
+#endif
         UDC_CTRL |= 0x0000FFFFu;       /* as the stock firmware */
     } else {
         UDC_CTRL &= 0xFFFF0000u;       /* 0.10-0.13 behaviour */
@@ -514,15 +984,27 @@ void usbd_init(void) {
     if (g_init_variant & USBD_INIT_PHY_SETTLE) {
         (void)UDC_PHY_DATA;
     }
-    UDC_PHY_DATA = 0x13Bu;
-    UDC_PHY_CTRL = 7u;
-    wait_bit_clear(&UDC_PHY_CTRL, 1u);
+#ifdef TDOF_USB_DIAG
+    if ((ud_exp == 5u) != ((g_init_variant & USBD_INIT_PHY_LEGACY) != 0u))
+#else
+    if (g_init_variant & USBD_INIT_PHY_LEGACY)
+#endif
+    {
+        UDC_PHY_DATA = 0x13Bu;
+        UDC_PHY_CTRL = 7u;
+        wait_bit_clear(&UDC_PHY_CTRL, 1u);
+    }
 
     g_configured = 0;
     g_bulk_out_active = 0;
     g_bulk_out_complete = 0;
     g_hs_latched = 0u;
     g_in_limit = 512u;
+#ifdef TDOF_USB_DIAG
+    ud_reset_t = profile_now();
+    ud_hb_t = ud_reset_t;
+    ud_regs_event(UD_INIT, g_init_variant | (ud_exp << 8));
+#endif
     uart1_puts("[USBD] Bare-metal USB 2.0 HS initialized (VID=0416 PID=540F WinUSB)\n");
 }
 
@@ -569,6 +1051,7 @@ int usbd_is_high_speed(void) {
         g_speed_mixed++;
     }
     g_last_fs_reads = fs_reads;
+    UD_LOG(UD_SPEED, fs_reads, fs_reads <= 128u, UDC_LINE_STAT, 0u, 0u);
     if (fs_reads > 128u) {
         g_fs_latched++;
         g_hs_latched = 2u; /* decided: Full-Speed */
@@ -583,37 +1066,48 @@ uint32_t usbd_bulk_mps(void) {
 }
 
 int usbd_poll(void) {
+#ifdef TDOF_USB_DIAG
+    ud_sample();
+#endif
     uint32_t st0 = UDC_INT_STAT0 & UDC_INT_EN0;
     if (st0 != 0u) {
         /* 1. Bus Reset (bit 0) */
         if (st0 & 0x00000001u) {
+#ifdef TDOF_USB_DIAG
+            ud_on_reset(); /* snapshot before the driver touches anything */
+#endif
             UDC_INT_STAT0 = 0x00000001u;
             usbd_reset_eps();
             g_hs_latched = 0u;
             g_in_limit = 512u; /* a new session starts from the default (0.15) */
             g_bus_resets++;
-            uart1_puts("[USBD] Bus Reset\n");
+            USBD_LOG_PUTS("[USBD] Bus Reset\n");
             return g_configured;
         }
         /* 2. Suspend (bit 16) */
         if (st0 & 0x00010000u) {
             UDC_INT_STAT0 = 0x00010000u;
+            UD_LOG(UD_SUSPEND, 0u, 0u, 0u, 0u, 0u);
         }
         /* 3. Resume (bit 17) */
         if (st0 & 0x00020000u) {
             UDC_INT_STAT0 = 0x00020000u;
+            UD_LOG(UD_RESUME, 0u, 0u, 0u, 0u, 0u);
         }
         /* 4. SET_CONFIGURATION completed by HW (bit 18 = 0x40000) */
         if (st0 & 0x00040000u) {
             UDC_INT_STAT0 = 0x00040000u;
             g_configured = 1;
-            uart1_puts("[USBD] Host SET_CONFIGURATION OK!\n");
+            UD_LOG(UD_SET_CFG, 0u, 0u, 0u, 0u, 0u);
+            USBD_LOG_PUTS("[USBD] Host SET_CONFIGURATION OK!\n");
         }
         /* 5. EP0 SETUP received (bit 2 = 0x04) */
         if (st0 & 0x00000004u) {
             UDC_INT_STAT0 = 0x00000004u;
             if ((UDC_EP0_CTRL & 0x06u) != 0u) {
                 usbd_handle_setup();
+            } else {
+                UD_LOG(UD_SETUP_SKIP, UDC_EP0_CTRL, 0u, 0u, 0u, 0u);
             }
         }
         /* 6. EP0 IN packet sent (bit 4 = 0x10) */
@@ -621,6 +1115,7 @@ int usbd_poll(void) {
             UDC_INT_EN0 &= ~0x00000010u;
             UDC_INT_STAT0 = 0x00000010u;
             UDC_EP0_CTRL &= ~0x100u;
+            UD_LOG(UD_IN_DONE, UDC_EP0_CTRL, g_ep0_tx_rem, g_ep0_need_zlp, 0u, 0u);
             if ((UDC_EP0_CTRL & 0x10u) == 0u) {
                 if (g_ep0_tx_rem > 0u) {
                     uint32_t sent = ep0_send_chunk(g_ep0_tx_ptr, g_ep0_tx_rem);
@@ -640,6 +1135,7 @@ int usbd_poll(void) {
             UDC_INT_EN0 &= ~0x00000008u;
             UDC_INT_STAT0 = 0x00000008u;
             UDC_EP0_CTRL &= ~0x100u;
+            UD_LOG(UD_OUT_DONE, UDC_EP0_CTRL, 0u, 0u, 0u, 0u);
         }
     }
 

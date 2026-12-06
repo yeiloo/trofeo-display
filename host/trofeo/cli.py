@@ -419,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ud = sub.add_parser("open-usb-diag",
                           help="Read USB diagnostics over EP0 (works while Bulk is stuck, 0.14+)")
     p_ud.add_argument("--reattach", action="store_true", help="Then make the device re-attach")
-    p_ud.add_argument("--variant", type=int, choices=range(32),
+    p_ud.add_argument("--variant", type=int, choices=range(64),
                       help="Re-attach with this USB init variant (until reboot)")
     p_ud.set_defaults(func=cmd_open_usb_diag)
 
