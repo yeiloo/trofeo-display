@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="docs/images/hero.png" alt="Trofeo Display：Trofeo Vision 9.16″ 开放固件" width="100%">
-</p>
+<h1 align="center">Trofeo Display</h1>
+
+<p align="center">Thermalright Trofeo Vision 9.16″ 长条副屏的开放固件</p>
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b>
@@ -13,7 +13,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-31435E" alt="License"></a>
 </p>
 
-# Trofeo Display
+<p align="center">
+  <img src="docs/images/hero.png" alt="开放固件 1.2 的屏幕状态页：USB 已以高速连接" width="100%">
+</p>
 
 Thermalright Trofeo Vision 9.16″ 是一块 1920 × 462 的长条副屏。原厂软件只能显示内置监控界面；刷入 **Trofeo Display 开放固件**后，电脑就能通过 USB 直接驱动屏幕，把桌面、视频、仪表盘，或你自己程序画出的内容推上去。
 

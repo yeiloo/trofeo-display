@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="docs/images/hero.png" alt="Trofeo Display: open firmware for the Trofeo Vision 9.16″" width="100%">
-</p>
+<h1 align="center">Trofeo Display</h1>
+
+<p align="center">Open firmware for the Thermalright Trofeo Vision 9.16″ bar display</p>
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
@@ -13,14 +13,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-31435E" alt="License"></a>
 </p>
 
-# Trofeo Display
+<p align="center">
+  <img src="docs/images/hero.png" alt="The display's status page on open firmware 1.2: USB connected at high speed" width="100%">
+</p>
 
 The Thermalright Trofeo Vision 9.16″ is a 1920 × 462 bar display. Its stock software only shows built-in monitoring layouts. With **Trofeo Display open firmware**, your computer drives the panel directly over USB—streaming your desktop, video, dashboards, or anything your own program draws.
 
 The stock firmware stays on the chip. The open firmware installs into the spare slot, automatically falls back to stock if unconfirmed, and switches back anytime with a single command.
 
 <p align="center">
-  <img src="docs/images/demo.webp" alt="Flashing over USB, partial refresh at 60 FPS, and an ESP32-S3 driving the display directly" width="100%">
+  <a href="https://youtu.be/5cOJkcLtldk"><img src="docs/images/demo.webp" alt="Flashing over USB, partial refresh at 60 FPS, and an ESP32-S3 driving the display directly" width="100%"></a>
+  <br>
+  <a href="https://youtu.be/5cOJkcLtldk"><b>▶ Watch the full video on YouTube</b></a>
 </p>
 
 | Feature | What you get |
