@@ -2,7 +2,9 @@
 
 适用设备为 **Thermalright Trofeo Vision 9.16″（1920 × 462）**。首次安装从原厂固件 `0416:5408` 开始。设备已经运行自主固件 `0416:540F` 时，直接走升级路径。其他尺寸和硬件型号需要单独验证。
 
-## 安装上位机
+## 安装刷机工具
+
+刷机使用 `trofeo` 命令行工具。它只在刷机、升级、切回原厂和修改设置时用到；日常推流使用 [Trofeo Stream](https://github.com/yeiloo/trofeo-stream)，不需要命令行。
 
 从 [Releases](https://github.com/yeiloo/trofeo-display/releases) 下载[发布文件](RELEASE_NOTES.md#下载文件)到同一个文件夹，在该文件夹打开终端。准备 Python 3.10 或更高版本，连接一块待刷设备，使用能传输数据的 USB 线，并退出 TRCC、USBLCDNEW 等可能占用接口的软件。
 
@@ -88,6 +90,20 @@ trofeo open-reboot-stock
 | 上传后超时或 USB 断开 | 等待设备自行重启，再运行 `trofeo list`。按实际出现的 ID 选择 `probe` 或 `open-info`，确认当前固件后再决定是否重试。 |
 | `0416:540F` 可读但画面异常 | 暂不确认启动，运行 `trofeo open-reboot-stock` 即可主动回退。 |
 | 新固件无响应且超时后仍未回到原厂 | 等待写入过程结束后，尝试正常断电重上电。若设备始终没有 USB 响应，使用[单扇区硬件救砖](../tools/recovery/README.md)。 |
+
+## 常见问题
+
+**刷了开放固件以后，TRCC 还能用吗？**
+不能同时使用。开放固件的 USB ID 和协议都与原厂不同，TRCC 和基于原厂协议的第三方软件都无法识别屏幕。运行 `trofeo open-reboot-stock` 切回原厂固件后，即可继续使用 TRCC；想再用开放固件时，重新运行 `trofeo ota`。
+
+**原厂固件会被覆盖吗？**
+不会。开放固件装在备用槽 `AppPart1` 中，原厂固件、Bootloader 和校准参数都会保留，详见[镜像和写入范围](#镜像和写入范围)。
+
+**Trofeo Stream 能直接在原厂固件上用吗？**
+不能。Trofeo Stream 只支持开放固件，检测到原厂固件时会提示先刷机。
+
+**以后每次开机都要用命令行吗？**
+不需要。首次确认后，固件每次上电都会自动确认，屏幕只接电源也能正常启动。命令行只在刷机、升级和修改设置时用到。
 
 ## 用 ESP32-S3 驱动
 

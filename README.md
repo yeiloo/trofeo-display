@@ -17,9 +17,11 @@
   <img src="docs/images/hero.png" alt="The display's status page on open firmware 1.2: USB connected at high speed" width="100%">
 </p>
 
-The Thermalright Trofeo Vision 9.16″ is a 1920 × 462 bar display. Its stock software only shows built-in monitoring layouts. With **Trofeo Display open firmware**, your computer drives the panel directly over USB—streaming your desktop, video, dashboards, or anything your own program draws.
+**Trofeo Display** is open firmware for the Thermalright Trofeo Vision 9.16″, a 1920 × 462 bar display. It runs on the display, not on your computer, and brings a public USB protocol so your computer can push your desktop, video, dashboards, or anything your own program draws.
 
-The stock firmware stays on the chip. The open firmware installs into the spare slot, automatically falls back to stock if unconfirmed, and switches back anytime with a single command.
+Full-screen hardware JPEG decoding at about 48 FPS (48 Hz); partial refresh at a steady 60 FPS (60 Hz); 0–100% hardware PWM backlight. The panel goes up to 60 Hz, but a full-screen JPEG takes about 20.6 ms to decode, too slow for 60 Hz, so use 48 Hz for full-screen streaming.
+
+The stock firmware stays on the chip: the open firmware lives in the spare slot, falls back to stock if unconfirmed, and switches back anytime with one command.
 
 <p align="center">
   <a href="https://youtu.be/5cOJkcLtldk"><img src="docs/images/demo.webp" alt="Flashing over USB, partial refresh at 60 FPS, and an ESP32-S3 driving the display directly" width="100%"></a>
@@ -29,15 +31,54 @@ The stock firmware stays on the chip. The open firmware installs into the spare 
 
 | Feature | What you get |
 |---|---|
-| 🎞 **Hardware JPEG streaming** | About 48 FPS full-screen at 48 Hz, hardware-decoded on the display chip |
-| 🧩 **Partial refresh** | Send only changed rectangles with triple buffering; well suited to dashboards and small updates |
-| ⚙️ **On-device settings** | Refresh rate (48 / 55 / 60 Hz), boot brightness, and standby timeout, saved on the display |
+| 🎞 **Hardware JPEG streaming** | About 48 FPS full-screen at 48 Hz, decoded in hardware |
+| 🧩 **Partial refresh** | Send only changed rectangles, triple-buffered, a steady 60 FPS at 60 Hz |
+| ⚙️ **On-device settings** | Refresh rate (48, 55, or 60 Hz), boot brightness, and standby timeout, saved on the display |
 | 🔌 **Direct ESP32-S3 link** | Since 1.2, full-speed hosts work too: an ESP32-S3 drives the display over a single OTG cable, no computer needed. See the [ESP32-S3 guide](#drive-it-from-an-esp32-s3) |
 | 🛟 **Hard to brick** | Unconfirmed firmware reverts to stock within 60 s; USB self-updates and single-sector CH347 recovery |
-| 📖 **Open protocol** | [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015): everything you need on one page to write your own host |
+| 📖 **Open protocol** | The open firmware's USB protocol is fully documented as [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015): everything you need on one page to write your own host |
 
 > [!NOTE]
 > The detailed guides in `docs/` are written in Chinese. Commands, tables, and code are the same in any language, and browser translation handles the rest well.
+
+## Firmware vs. host software
+
+The display's software has two layers that talk to each other over USB:
+
+- **Firmware** runs on the display's chip and decides what the screen accepts, how fast, and how it's shown. **This project replaces this layer.**
+- **Host software** runs on your computer (or an ESP32) and draws the picture and sends it to the screen. Thermalright's TRCC, the many third-party monitor apps, and Trofeo Stream all live here.
+
+There are already plenty of third-party hosts for Windows, macOS, and Linux. They replace TRCC, but the display still runs the stock firmware, so they inherit the stock protocol's limits. The open firmware replaces the display side, and the protocol changes with it:
+
+| | Stock firmware | Open firmware (this project) |
+|---|---|---|
+| USB ID | `0416:5408` | `0416:540F` |
+| Works with | TRCC and third-party apps built on the stock protocol | Trofeo Stream, the `trofeo` CLI and Python library, your own programs, ESP32-S3 |
+| How frames are sent | Whole-frame JPEG only, up to 500 KiB | Whole-frame JPEG, or only the changed rectangles (JPEG / RGB565) |
+| Full-screen frame rate | About 24 FPS (measured here) | About 48 FPS (measured here) |
+| Panel refresh | Fixed 48 Hz | 48 Hz, 55 Hz, or 60 Hz |
+| Brightness | Backlight stays put; the picture itself is darkened | Hardware PWM backlight, 0–100% |
+| Direct ESP32-S3 link | No | Yes, since 1.2 |
+| Protocol docs | Unpublished | Published as [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015); future open firmware releases stay compatible |
+
+> [!IMPORTANT]
+> The stock and open stacks don't mix. Once the open firmware is installed, TRCC and third-party hosts no longer see the display, and Trofeo Stream and this project's tools only talk to the open firmware. To go back, run `trofeo open-reboot-stock`: the stock firmware never leaves the chip.
+
+## What's included and how to use it
+
+| Part | What it is | When you need it |
+|---|---|---|
+| Firmware `trofeo-vision-916-tdof-disp-1.2.bin` | The open firmware you flash onto the display | Once, and again for updates |
+| `trofeo` CLI (`trofeo_display-1.2.0-py3-none-any.whl`) | Flashes, updates, switches back to stock, changes display settings; also the Python library for your own programs | When flashing; when writing code |
+| [Trofeo Stream](https://github.com/yeiloo/trofeo-stream) | Desktop app (separate repo): extended monitor or stream a screen region | Everyday use, no code |
+| [ESP32-S3 guide and examples](docs/ESP32.md) | Development guide, a reusable USB driver, and a Wi-Fi bridge | Driving the display from an ESP32-S3 |
+
+Pick your path:
+
+- **Just want CPU, temperatures, and other stats on the bar**: the stock firmware with TRCC or a third-party app is enough. No flashing needed.
+- **Want your desktop or video on it, or a higher frame rate**: follow [Install the firmware](#install-the-firmware). You only do this once, and it takes about five minutes. After that, just open Trofeo Stream; you won't need the CLI again.
+- **Want to write your own program**: after flashing, use the [Python library](#write-your-own-host), or implement the open firmware's [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015) in any language.
+- **Want to drive it from an ESP32-S3**: flash 1.2 from a computer first. The picture comes from a program on the ESP32, which you write with ESP-IDF against the USB protocol; the [ESP32-S3 guide](docs/ESP32.md) covers wiring, the recommended way to send frames, and a reusable driver.
 
 ## What the screen shows
 
@@ -59,7 +100,12 @@ You don't need to write any code to put your desktop on the bar. [**Trofeo Strea
   </a>
 </p>
 
-## Flash it in five minutes
+## Install the firmware
+
+> [!WARNING]
+> This project has only been validated on the Thermalright Trofeo Vision 9.16″ (1920 × 462). According to third-party projects, other models such as the Trofeo Vision 11.3″ also use the stock USB ID `0416:5408`, and the flashing tool can't tell them apart yet. Don't flash other models.
+>
+> The compatibility promise covers only the open firmware's own protocol. If Thermalright changes the hardware (panel, chip, flash layout) or the stock update mechanism, the open firmware will need to be adapted before it can install and run.
 
 ```mermaid
 flowchart LR
@@ -69,7 +115,7 @@ flowchart LR
     APP1 -.->|"switch back any time"| APP0["stock firmware<br/>kept on the chip"]
 ```
 
-1. Download the firmware (`trofeo-vision-916-tdof-disp-1.2.bin`), the command-line tool (`trofeo_display-1.2.0-py3-none-any.whl`), and `SHA256SUMS` from [Releases](https://github.com/yeiloo/trofeo-display/releases). Follow the [flashing guide](docs/FLASHING.md#安装上位机) to install the tool, and make sure only one display is connected.
+1. Download the firmware (`trofeo-vision-916-tdof-disp-1.2.bin`), the command-line tool (`trofeo_display-1.2.0-py3-none-any.whl`), and `SHA256SUMS` from [Releases](https://github.com/yeiloo/trofeo-display/releases). Follow the [flashing guide](docs/FLASHING.md#安装刷机工具) to install the tool, and make sure only one display is connected.
 2. Run `trofeo probe` and verify that the stock USB ID is `0416:5408` and the handshake prints `Checksum ... (OK)`.
 3. Run `trofeo ota trofeo-vision-916-tdof-disp-1.2.bin`, check the image details, and type `YES`. After rebooting, the display shows the status page with a confirmation countdown.
 4. Run `trofeo open-confirm` to confirm this boot. From then on, the firmware confirms itself a few seconds after every power-on, with no computer needed.
@@ -109,7 +155,7 @@ with OpenTrofeoDevice() as dev:
     dev.send_jpeg_frame(jpeg.getvalue(), hold=True)     # hold: keep showing until the host disconnects
 ```
 
-- [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015): commands and behavior committed to long-term compatibility
+- [Public API v1](docs/USB_PROTOCOL.md#公开-api-v1015): commands and behavior that every future open firmware release keeps compatible, so your host keeps working after firmware updates
 - [Host development guide](docs/USB_PROTOCOL.md#上位机开发指引): orientation, pixel encoding, on-device checks
 - [Python implementation](host/trofeo/open_protocol.py) · [Frame example](host/examples/pixel_demo.py)
 
@@ -127,9 +173,10 @@ Firmware 1.2 also works with full-speed USB hosts, so an ESP32-S3 can drive the 
 - **Firmware**: `TDOF-DISP-1.2` or later for a direct cable. 1.0 works only through a USB 2.0 hub.
 - **Board**: an ESP32-S3 using its native USB OTG port (GPIO19/20), preferably with PSRAM. ESP32-C3, C6 and the original ESP32 have no USB host controller.
 - **Power**: most dev boards don't supply VBUS in host mode. Power both boards from an external 5 V supply, for example through a powered OTG Y-cable; plan for at least 2 A until the display's current draw has been measured.
-- **Make it fast**: send JPEG (decoded in hardware on the display) and only the rectangles that changed.
+- **Your program**: the display doesn't run your code. The ESP32 draws the picture and sends it over the USB protocol; you can reuse the USB driver `tdof_usb.c` from the Wi-Fi bridge.
+- **Sending frames**: send one full-screen JPEG first, then only the changed regions with `RECT_JPEG`. Keep `RECT_RAW` raw pixels for tiny regions. The display can't store your images or fonts, so the ESP32 draws everything.
 
-The [ESP32-S3 guide](docs/ESP32.md) covers wiring, measured frame rates, host-code tips and troubleshooting. Want to stream over Wi-Fi? The ready-made [ESP32-S3 Wi-Fi bridge](esp32/wifi_bridge/README.md) forwards the protocol from your computer to the display; swap `OpenTrofeoDevice` for `NetTrofeoDevice` and the rest of your code stays the same.
+The [ESP32-S3 guide](docs/ESP32.md) covers wiring, measured frame rates, how to send frames, what the display can draw by itself, and troubleshooting. Want to stream over Wi-Fi? The ready-made [ESP32-S3 Wi-Fi bridge](esp32/wifi_bridge/README.md) forwards the protocol from your computer to the display; swap `OpenTrofeoDevice` for `NetTrofeoDevice` and the rest of your code stays the same.
 
 ## Documentation
 
